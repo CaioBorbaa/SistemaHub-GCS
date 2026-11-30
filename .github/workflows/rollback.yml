@@ -1,0 +1,80 @@
+# Rollback: recoloca em PRODUÇÃO uma baseline (tag vX.Y.Z) já liberada.
+#
+# Uso: Actions -> Rollback -> Run workflow -> informe a tag (ex.: v1.0.0).
+# - Faz checkout da TAG (não da main), gera o pacote e publica em production.
+# - Passa pelo environment "production", que exige aprovação de @CaioBorbaa
+#   (Review deployments -> production).
+# - Ao final, marca a Release da tag como "Latest" (versão oficial em produção).
+# - NÃO altera o histórico da main: a correção definitiva vai por PR (fix/ ou git revert).
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da Release que deve voltar para produção (ex.: v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build da tag
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Valida o formato da tag (SemVer)
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag inválida: '$TAG'. Use o formato vX.Y.Z"; exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build do front-end
+        working-directory: hub_react/frontend
+        run: npm ci && npm run build
+      - name: Monta o pacote da baseline
+        run: |
+          mkdir -p pacote
+          cp -r hub_react/backend pacote/backend
+          cp -r hub_react/frontend/dist pacote/frontend-dist
+          rm -rf pacote/backend/node_modules
+          echo "$TAG ($(git rev-parse HEAD))" > pacote/VERSAO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rollback-${{ inputs.tag }}-${{ github.run_id }}
+          path: pacote
+          retention-days: 30
+
+  production:
+    name: Rollback - Production
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rollback-${{ inputs.tag }}-${{ github.run_id }}
+          path: pacote
+      - name: Publica a baseline em produção
+        run: |
+          echo "ROLLBACK: publicando $(cat pacote/VERSAO.txt) em PRODUCTION"
+          echo "Disparado por: ${{ github.actor }} | Aprovado no environment production"
+          # Ex.: rsync -az pacote/ "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/srv/hub"
+      - name: Marca a Release como Latest
+        run: gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"
