@@ -9,6 +9,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - `CODEOWNERS`, modelos de PR e de Issue.
 - Workflows de CI (`ci.yml`) e deploy com environments staging/production (`deploy.yml`).
 - Scripts de configuração do repositório e de evidência de push recusado (`scripts/github/`).
+- Senha de usuário exige letra e número, com testes automatizados no CI (#3).
 
 ## [1.1.0] - 2026-11-09
 ### Adicionado
