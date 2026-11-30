@@ -31,6 +31,8 @@ jobs:
         run: |
           find src scripts -name '*.js' -print0 | xargs -0 -n1 node --check
           echo "Sintaxe OK"
+      - name: Testes automatizados
+        run: npm test
 
   frontend:
     name: CI - Frontend

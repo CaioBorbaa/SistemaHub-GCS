@@ -4,9 +4,9 @@ import { config, ehNivelAdmin, temPainel } from '../../config.js';
 import { niveisDoEnum } from '../../niveis.js';
 import { query, queryOne, transacao } from '../../db.js';
 import { HttpError, cpfValido, flag, idParam, somenteDigitos, textoObrigatorio } from '../../util.js';
+import { SENHA_MINIMA, senhaAtendePolitica } from '../../validacoes.js';
 
 const router = Router();
-const SENHA_MINIMA = 8;
 
 async function buscar(id) {
   const usuario = await queryOne('SELECT id, nivel_acesso, senha_hash FROM usuarios WHERE id = ?', [id]);
@@ -18,8 +18,8 @@ function dadosDoFormulario(body) {
   const cpf = somenteDigitos(body?.cpf);
   if (!cpfValido(cpf)) throw new HttpError(400, 'CPF inválido.');
   const senha = String(body?.senha ?? '');
-  if (senha && senha.length < SENHA_MINIMA) {
-    throw new HttpError(400, `A senha deve ter pelo menos ${SENHA_MINIMA} caracteres.`);
+  if (senha && !senhaAtendePolitica(senha)) {
+    throw new HttpError(400, `A senha deve ter pelo menos ${SENHA_MINIMA} caracteres, com letras e números.`);
   }
   return {
     nome_completo: textoObrigatorio(body?.nome_completo, 'o nome completo', 150),
